@@ -1,0 +1,12 @@
+# Private: anyone's own workout sheets
+private/
+personal*.js
+!docs/personal.js
+!ios/www/personal.js
+*sheets*.json
+*backup*.json
+build/
+ios/*.xcodeproj
+ios/Info.plist
+ios/dd/
+ios/Payload/

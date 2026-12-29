@@ -1,0 +1,59 @@
+name: Build iPhone app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ios/**', 'version.json', '.github/workflows/ios.yml']
+permissions:
+  contents: write
+concurrency: {group: ios, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      - name: Build
+        shell: bash -eo pipefail {0}
+        run: |
+          VN=$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')
+          VC=$(python3 -c 'import json;print(json.load(open("version.json"))["code"])')
+          cd ios && xcodegen
+          xcodebuild -project Workout.xcodeproj -scheme Workout -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$VN CURRENT_PROJECT_VERSION=$VC build | tail -40
+          test -f dd/Build/Products/Release-iphoneos/Workout.app/www/index.html
+          mkdir Payload && cp -R dd/Build/Products/Release-iphoneos/Workout.app Payload/
+          zip -qry Workout.ipa Payload
+      - name: Put the app file in the release folder
+        run: |
+          VN=$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')
+          mkdir -p release && cp ios/Workout.ipa release/Workout.ipa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release/Workout.ipa
+          git diff --cached --quiet || { git commit -m "iPhone app $VN"; git pull --rebase; git push; }
+      - name: Post to Releases
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          VN=$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')
+          gh release create "v$VN" ios/Workout.ipa --target "$GITHUB_SHA" --title "Workout $VN for iPhone and iPad" --notes "Unsigned: it must be signed with an Apple ID before it will install." || gh release upload "v$VN" ios/Workout.ipa --clobber
+  check:
+    # Opens the app on a simulated iPhone and keeps a picture of it
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      - name: Open it on a simulated iPhone
+        shell: bash -eo pipefail {0}
+        run: |
+          cd ios && xcodegen
+          xcodebuild -project Workout.xcodeproj -scheme Workout -configuration Release -sdk iphonesimulator -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -5
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPhone")][-1])')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" dd/Build/Products/Release-iphonesimulator/Workout.app
+          xcrun simctl launch "$ID" com.rpautomation.workout
+          sleep 25
+          xcrun simctl spawn "$ID" launchctl list | grep com.rpautomation.workout
+          xcrun simctl io "$ID" screenshot screen.png
+      - uses: actions/upload-artifact@v4
+        with: {name: screen, path: ios/screen.png}
