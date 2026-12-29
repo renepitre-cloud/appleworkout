@@ -8,7 +8,7 @@ permissions:
 concurrency: {group: ios, cancel-in-progress: true}
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
           gh release create "v$VN" ios/Workout.ipa --target "$GITHUB_SHA" --title "Workout $VN for iPhone and iPad" --notes "Unsigned: it must be signed with an Apple ID before it will install." || gh release upload "v$VN" ios/Workout.ipa --clobber
   check:
     # Opens the app on a simulated iPhone and keeps a picture of it
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
